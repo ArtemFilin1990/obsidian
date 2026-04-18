@@ -1,4 +1,9 @@
-import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
+import { App, Editor, ItemView, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf } from 'obsidian';
+import { StrictMode } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { ReactView } from './ReactView';
+
+export const VIEW_TYPE_EXAMPLE = 'example-view';
 
 // Remember to rename these classes and interfaces!
 
@@ -10,11 +15,42 @@ const DEFAULT_SETTINGS: MyPluginSettings = {
 	mySetting: 'default'
 }
 
+export class ExampleView extends ItemView {
+	reactRoot: Root | null = null;
+
+	constructor(leaf: WorkspaceLeaf) {
+		super(leaf);
+	}
+
+	getViewType(): string {
+		return VIEW_TYPE_EXAMPLE;
+	}
+
+	getDisplayText(): string {
+		return 'Example view';
+	}
+
+	async onOpen() {
+		this.reactRoot = createRoot(this.containerEl.children[1]);
+		this.reactRoot.render(
+			<StrictMode>
+				<ReactView />
+			</StrictMode>
+		);
+	}
+
+	async onClose() {
+		this.reactRoot?.unmount();
+	}
+}
+
 export default class MyPlugin extends Plugin {
 	settings: MyPluginSettings;
 
 	async onload() {
 		await this.loadSettings();
+
+		this.registerView(VIEW_TYPE_EXAMPLE, (leaf) => new ExampleView(leaf));
 
 		// This creates an icon in the left ribbon.
 		const ribbonIconEl = this.addRibbonIcon('dice', 'Sample Plugin', (evt: MouseEvent) => {
@@ -34,6 +70,15 @@ export default class MyPlugin extends Plugin {
 			name: 'Open sample modal (simple)',
 			callback: () => {
 				new SampleModal(this.app).open();
+			}
+		});
+
+		// Command to open the React view
+		this.addCommand({
+			id: 'open-example-view',
+			name: 'Open example view',
+			callback: () => {
+				this.activateView();
 			}
 		});
 		// This adds an editor command that can perform some operation on the current editor instance
@@ -79,7 +124,18 @@ export default class MyPlugin extends Plugin {
 	}
 
 	onunload() {
+		this.app.workspace.detachLeavesOfType(VIEW_TYPE_EXAMPLE);
+	}
 
+	async activateView() {
+		const { workspace } = this.app;
+
+		let leaf = workspace.getLeavesOfType(VIEW_TYPE_EXAMPLE)[0];
+		if (!leaf) {
+			leaf = workspace.getRightLeaf(false) ?? workspace.getLeaf(true);
+			await leaf.setViewState({ type: VIEW_TYPE_EXAMPLE, active: true });
+		}
+		workspace.revealLeaf(leaf);
 	}
 
 	async loadSettings() {
